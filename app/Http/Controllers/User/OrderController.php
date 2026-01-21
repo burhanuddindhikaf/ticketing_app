@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DetailOrder;
 use App\Models\Order;
 use App\Models\Tiket;
+use App\Models\TipePembayaran;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,61 +31,72 @@ class OrderController extends Controller
 
   // store an order (AJAX POST)
   public function store(Request $request)
-  {
-
+{
     $data = $request->validate([
-      'event_id' => 'required|exists:events,id',
-      'items' => 'required|array|min:1',
-      'items.*.tiket_id' => 'required|integer|exists:tikets,id',
-      'items.*.jumlah' => 'required|integer|min:1',
+        'event_id' => 'required|exists:events,id',
+        'tipe_pembayaran_id' => 'required|exists:tipe_pembayaran,id',
+        'items' => 'required|array|min:1',
+        'items.*.tiket_id' => 'required|integer|exists:tikets,id',
+        'items.*.jumlah' => 'required|integer|min:1',
     ]);
 
     $user = Auth::user();
 
     try {
-      // transaction
-      $order = DB::transaction(function () use ($data, $user) {
-        $total = 0;
-        // validate stock and calculate total
-        foreach ($data['items'] as $it) {
-          $t = Tiket::lockForUpdate()->findOrFail($it['tiket_id']);
-          if ($t->stok < $it['jumlah']) {
-            throw new \Exception("Stok tidak cukup untuk tipe: {$t->tipe}");
-          }
-          $total += ($t->harga ?? 0) * $it['jumlah'];
-        }
+        $order = DB::transaction(function () use ($data, $user) {
+            $total = 0;
 
-        $order = Order::create([
-          'user_id' => $user->id,
-          'event_id' => $data['event_id'],
-          'order_date' => Carbon::now(),
-          'total_harga' => $total,
+            // Validasi stok + hitung total
+            foreach ($data['items'] as $it) {
+                $t = Tiket::lockForUpdate()->findOrFail($it['tiket_id']);
+                if ($t->stok < $it['jumlah']) {
+                    throw new \Exception("Stok tidak cukup untuk tipe: {$t->tipe}");
+                }
+                $total += ($t->harga ?? 0) * $it['jumlah'];
+            }
+
+            // Create order
+            $order = Order::create([
+                'user_id' => $user->id,
+                'event_id' => $data['event_id'],
+                'tipe_pembayaran_id' => $data['tipe_pembayaran_id'],
+                'order_date' => Carbon::now(),
+                'total_harga' => $total,
+            ]);
+
+            // Create detail order + kurangi stok
+            foreach ($data['items'] as $it) {
+                $t = Tiket::findOrFail($it['tiket_id']);
+                $subtotal = ($t->harga ?? 0) * $it['jumlah'];
+
+                DetailOrder::create([
+                    'order_id' => $order->id,
+                    'tiket_id' => $t->id,
+                    'jumlah' => $it['jumlah'],
+                    'subtotal_harga' => $subtotal,
+                ]);
+
+                $t->stok -= $it['jumlah'];
+                $t->save();
+            }
+
+            return $order;
+        });
+
+        session()->flash('success', 'Pesanan berhasil dibuat.');
+
+        return response()->json([
+            'ok' => true,
+            'order_id' => $order->id,
+            'redirect' => route('orders.index'),
         ]);
 
-        foreach ($data['items'] as $it) {
-          $t = Tiket::findOrFail($it['tiket_id']);
-          $subtotal = ($t->harga ?? 0) * $it['jumlah'];
-          DetailOrder::create([
-            'order_id' => $order->id,
-            'tiket_id' => $t->id,
-            'jumlah' => $it['jumlah'],
-            'subtotal_harga' => $subtotal,
-          ]);
-
-          // reduce stock
-          $t->stok = max(0, $t->stok - $it['jumlah']);
-          $t->save();
-        }
-
-        return $order;
-      });
-
-      // flash success message to session so it appears after redirect
-      session()->flash('success', 'Pesanan berhasil dibuat.');
-
-      return response()->json(['ok' => true, 'order_id' => $order->id, 'redirect' => route('orders.index')]);
     } catch (\Exception $e) {
-      return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        return response()->json([
+            'ok' => false,
+            'message' => $e->getMessage(),
+        ], 422);
     }
-  }
+}
+
 }

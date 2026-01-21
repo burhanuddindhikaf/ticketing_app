@@ -9,6 +9,7 @@ use App\Http\Controllers\User\EventController as UserEventController;
 use App\Http\Controllers\Admin\TiketController;
 use App\Http\Controllers\Admin\HistoriesController;
 use App\Http\Controllers\User\OrderController;
+use App\Http\Controllers\Admin\TipePembayaranController;
 
 // jangan lupa import controller
 use App\Http\Controllers\User\HomeController;
@@ -39,6 +40,9 @@ Route::middleware('auth')->group(function () {
 
         Route::resource('tickets', TiketController::class);
 
+        Route::resource('pembayaran', TipePembayaranController::class)
+        ->parameters(['pembayaran' => 'tipePembayaran']);
+    
         Route::get('/histories', [HistoriesController::class, 'index'])->name('histories.index');
         Route::get('/histories/{id}', [HistoriesController::class, 'show'])->name('histories.show');
     });
