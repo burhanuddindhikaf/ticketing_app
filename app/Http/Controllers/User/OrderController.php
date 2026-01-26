@@ -38,6 +38,8 @@ class OrderController extends Controller
         'items' => 'required|array|min:1',
         'items.*.tiket_id' => 'required|integer|exists:tikets,id',
         'items.*.jumlah' => 'required|integer|min:1',
+        'tipe_pembayaran_id' => 'required|exists:tipe_pembayaran,id',
+
     ]);
 
     $user = Auth::user();
@@ -62,6 +64,8 @@ class OrderController extends Controller
                 'tipe_pembayaran_id' => $data['tipe_pembayaran_id'],
                 'order_date' => Carbon::now(),
                 'total_harga' => $total,
+                'tipe_pembayaran_id' => $data['tipe_pembayaran_id'],
+
             ]);
 
             // Create detail order + kurangi stok

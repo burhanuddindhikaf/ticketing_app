@@ -38,8 +38,9 @@
           <div class="flex justify-between items-center">
             <span class="font-bold">Total</span>
             <span class="font-bold text-lg">Rp {{ number_format($order->total_harga, 0, ',', '.') }}</span>
-
+            
           </div>
+          <span class="font-normal">Metode Pembayaran: {{ $order->tipePembayaran?->nama ?? '-' }}</span>
           <div class="sm:ml-auto sm:mt-auto sm:mr-0 mx-auto mt-3 flex gap-2">
             <a href="{{ route('admin.histories.index') }}" class="btn btn-primary">Kembali ke Riwayat</a>
           </div>

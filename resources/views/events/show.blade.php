@@ -96,6 +96,22 @@
           <div id="selectedList" class="space-y-2 text-sm text-gray-700">
             <p class="text-gray-500">Belum ada tiket dipilih</p>
           </div>
+<div class="mt-4">
+  <label class="label p-0 mb-2">
+    <span class="label-text font-semibold">Tipe Pembayaran</span>
+  </label>
+
+  <select id="tipePembayaranSelect" class="select select-bordered w-full">
+    <option value="" selected disabled>Pilih tipe pembayaran</option>
+    @foreach($tipePembayarans as $tp)
+      <option value="{{ $tp->id }}">{{ $tp->nama }}</option>
+    @endforeach
+  </select>
+
+  <p class="text-xs text-gray-500 mt-2">
+    Pilih metode pembayaran sebelum checkout.
+  </p>
+</div>
 
           @auth
             <button id="checkoutButton" class="btn btn-primary !bg-blue-900 text-white btn-block mt-6" onclick="openCheckout()" disabled>Checkout</button>
@@ -115,6 +131,12 @@
           <div id="modalItems">
             <p class="text-gray-500">Belum ada item.</p>
           </div>
+<div class="mt-3">
+  <div class="flex justify-between text-sm">
+    <span class="text-gray-500">Tipe Pembayaran</span>
+    <span class="font-semibold" id="modalTipePembayaran">-</span>
+  </div>
+</div>
 
           <div class="divider"></div>
           <div class="flex justify-between items-center">
@@ -154,6 +176,8 @@
     const summaryTotalEl = document.getElementById('summaryTotal');
     const selectedListEl = document.getElementById('selectedList');
     const checkoutButton = document.getElementById('checkoutButton');
+    const tipePembayaranSelect = document.getElementById('tipePembayaranSelect');
+
 
     function updateSummary() {
       let totalQty = 0;
@@ -174,8 +198,16 @@
       summaryItemsEl.textContent = totalQty;
       summaryTotalEl.textContent = formatRupiah(totalPrice);
       selectedListEl.innerHTML = selectedHtml || '<p class="text-gray-500">Belum ada tiket dipilih</p>';
-      checkoutButton.disabled = totalQty === 0;
+      const hasItems = totalQty > 0;
+      const hasPayment = tipePembayaranSelect && tipePembayaranSelect.value;
+
+      checkoutButton.disabled = !(hasItems && hasPayment);
     }
+if (tipePembayaranSelect) {
+  tipePembayaranSelect.addEventListener('change', () => {
+    updateSummary();
+  });
+}
 
     // Wire up plus/minus buttons and manual input
     document.querySelectorAll('[data-action="inc"]').forEach(btn => {
@@ -232,6 +264,11 @@
       // populate modal items
       const modalItems = document.getElementById('modalItems');
       const modalTotal = document.getElementById('modalTotal');
+const modalTipePembayaran = document.getElementById('modalTipePembayaran');
+if (modalTipePembayaran && tipePembayaranSelect) {
+  const opt = tipePembayaranSelect.options[tipePembayaranSelect.selectedIndex];
+  modalTipePembayaran.textContent = opt ? opt.text : '-';
+}
 
       let itemsHtml = '';
       let total = 0;
@@ -257,6 +294,13 @@
       const btn = document.getElementById('confirmCheckout');
       btn.setAttribute('disabled', 'disabled');
       btn.textContent = 'Memproses...';
+const tipe_pembayaran_id = tipePembayaranSelect ? tipePembayaranSelect.value : '';
+if (!tipe_pembayaran_id) {
+  alert('Silakan pilih tipe pembayaran terlebih dahulu.');
+  btn.removeAttribute('disabled');
+  btn.textContent = 'Konfirmasi';
+  return;
+}
 
       // gather items
       const items = [];
@@ -280,7 +324,12 @@
             'Accept': 'application/json',
             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
           },
-          body: JSON.stringify({ event_id: {{ $event->id }}, items })
+          body: JSON.stringify({
+  event_id: {{ $event->id }},
+  tipe_pembayaran_id: Number(tipe_pembayaran_id),
+  items
+})
+
         });
 
         if (!res.ok) {
